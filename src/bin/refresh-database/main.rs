@@ -21,27 +21,40 @@ async fn main() -> DynResult<()> {
     let stored_url = read_stored_url().await?;
     println!("\n           Latest API URL: {}", current_url);
     if let Ok(Some(url)) = read_stored_url().await {
-        println!("Previously downloaded URL: {}\n", url);
+        println!("Previously downloaded URL: {}.gz\n", url);
     }
 
-    let need_new_download: bool = match stored_url {
-        Some(saved) => saved != current_url,
+    let need_new_download: bool = match &stored_url {
+        Some(saved) => {
+            saved
+                != current_url
+                    .strip_suffix(".gz")
+                    .expect("Unexpected filetype from Scryfall")
+        }
         None => true,
     };
     let json_filepath: PathBuf = match need_new_download {
         true => {
             println!("New bulk data avialable!");
             let fp = download_bulk_data(&current_url).await?;
-            write_stored_url(&current_url).await?;
+            write_stored_url(
+                current_url
+                    .strip_suffix(".gz")
+                    .expect("Unexpected filetype from Scryfall."),
+            )
+            .await?;
             fp
         }
         false => {
             println!("No new bulk data.");
-            let filename = current_url
-                .rfind('/')
-                .map(|idx| &current_url[idx + 1..]) // Slice from after the last slash to the end
-                .unwrap_or("data.ndjson");
-            let fp = get_data_dir().join(filename).with_extension("ndjson");
+            let filename = stored_url
+                .as_deref()
+                .unwrap_or("data.jsonl")
+                .rsplit('/')
+                .next()
+                .unwrap_or("data.jsonl");
+
+            let fp = get_data_dir().join(filename);
             println!("Checking local file: {}", fp.to_string_lossy());
             fp
         }
@@ -93,11 +106,11 @@ async fn clean_old_raw_data_files() -> DynResult<()> {
     let mut entries = fs::read_dir(get_data_dir()).await?;
     let mut target_files: Vec<(PathBuf, SystemTime)> = Vec::new();
 
-    // Collect valid .ndjson files' path and modified time
+    // Collect valid .jsonl files' path and modified time
     while let Some(entry) = entries.next_entry().await? {
         let path = entry.path();
 
-        if path.extension().is_some_and(|ext| ext == "ndjson") {
+        if path.extension().is_some_and(|ext| ext == "jsonl") {
             // Get metadata
             if let Ok(meta) = entry.metadata().await
                 && let Ok(modified_time) = meta.modified()

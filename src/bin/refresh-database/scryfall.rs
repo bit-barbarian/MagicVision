@@ -1,3 +1,4 @@
+use flate2::bufread::GzDecoder;
 use futures::stream::{self, StreamExt};
 use governor::{
     Quota, RateLimiter,
@@ -10,6 +11,7 @@ use reqwest::{
 };
 use serde::Deserialize;
 use std::{
+    io::{Cursor, Read},
     num::NonZeroU32,
     path::{Path, PathBuf},
     sync::Arc,
@@ -32,7 +34,7 @@ const RATE_LIMIT: NonZeroU32 = NonZeroU32::new(20).unwrap(); // Requests per sec
 
 #[derive(Debug, Deserialize)]
 struct BulkDataMetaItem {
-    download_uri: String,
+    jsonl_download_uri: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,7 +82,7 @@ impl Job {
 
 fn scryfall_headers() -> DynResult<HeaderMap> {
     let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_str("MagicVision/1.1.1")?);
+    headers.insert(USER_AGENT, HeaderValue::from_str("MagicVision/1.1.2")?);
     headers.insert(ACCEPT, HeaderValue::from_str("application/json")?);
     Ok(headers)
 }
@@ -98,7 +100,7 @@ pub async fn get_bulk_data_endpoint(url: &str) -> DynResult<String> {
 
     // Deserialize into struct
     let bulk_data: BulkDataMetaItem = response.json().await?;
-    Ok(bulk_data.download_uri)
+    Ok(bulk_data.jsonl_download_uri)
 }
 
 pub async fn download_bulk_data(url: &str) -> DynResult<PathBuf> {
@@ -108,38 +110,33 @@ pub async fn download_bulk_data(url: &str) -> DynResult<PathBuf> {
     let headers = scryfall_headers()?;
 
     // Fetch data & check status
-    println!("Fetching data... (this may take a while, ~500MB)");
+    println!("Fetching data... (this may take a while, ~80MB)");
     let response = client.get(url).headers(headers).send().await?;
     if !response.status().is_success() {
         return Err(format!("Failed fetching data: {}", response.status()).into());
     }
-    let content = response.text().await?;
+    let content = response.bytes().await?;
     println!("Download complete.");
 
-    // Format to NDJSON
-    println!("Cropping first and last lines...");
-    let mut lines: Vec<&str> = content.lines().collect();
-    if lines.len() > 2 {
-        lines = lines[1..lines.len() - 1].to_vec();
-    } else if !lines.is_empty() {
-        lines = vec![];
-    }
-
-    println!("Removing trailing commas...");
-    let processed: Vec<&str> = lines
-        .into_iter()
-        .map(|line| line.trim_end_matches(','))
-        .collect();
-    let processed_content = processed.join("\n");
+    // Decompress gz
+    println!("Decompressing...");
+    let cursor = Cursor::new(content);
+    let mut decoder = GzDecoder::new(cursor);
+    let mut decompressed_content = String::new();
+    decoder.read_to_string(&mut decompressed_content)?;
+    println!("Done.");
 
     // Create the file
     let filename = url
-        .rfind('/')
-        .map(|idx| &url[idx + 1..]) // Slice from after the last slash to the end
-        .unwrap_or("data.ndjson");
-    let file_path = get_data_dir().join(filename).with_extension("ndjson");
+        .rsplit('/')
+        .next()
+        .unwrap_or("data.jsonl")
+        .strip_suffix(".gz")
+        .unwrap_or_else(|| url.rsplit('/').next().unwrap_or("data.jsonl"));
+    let file_path = get_data_dir().join(filename);
+
     println!("Saving data to: {}", &file_path.to_string_lossy());
-    atomic_write(&file_path, processed_content.as_bytes()).await?;
+    atomic_write(&file_path, decompressed_content.as_bytes()).await?;
     Ok(file_path)
 }
 
