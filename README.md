@@ -143,6 +143,10 @@ Ensure that you have version 5.0 of OpenCV installed and available
 
 ## Roadmap
 
-- Now: Improve image processing performance
-- Next: Support configurable perceptual hashing algorithms and hash sizes
-- Future: Allow custom cache/data locations
+- Now: Add user-changeable settings for:
+  - Custom cache/data locations
+  - Detection sensitivity
+  - Hash algorithm and size
+- Next: Add ability to restore previous decklist from both
+  a previous session and from a file.
+- Future: Improve image processing performance.
