@@ -145,12 +145,7 @@ impl Application {
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                         ui.add(egui::Image::new(String::from(
                             url::Url::from_file_path(
-                                &top_card
-                                    .card
-                                    .faces
-                                    .first()
-                                    .expect("unable to find card face image (corrupt cache?)")
-                                    .image_path,
+                                &top_card.card.faces[top_card.face_num as usize].image_path,
                             )
                             .expect("unable to parse file path into file URI"),
                         )));
@@ -162,6 +157,7 @@ impl Application {
         Panel::right("Deck Panel").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("Decklist");
+                ui.heading(format!("({} cards)", self.decklist.size()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Save").clicked()
                         && let Err(e) = self.save_deck()
