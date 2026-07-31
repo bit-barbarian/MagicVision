@@ -66,6 +66,10 @@ impl DeckList {
         })
     }
 
+    pub fn size(&self) -> u32 {
+        self.cards.iter().map(|card| card.count).sum()
+    }
+
     pub fn sort(&mut self) {
         self.cards.sort();
     }
