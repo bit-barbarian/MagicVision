@@ -93,11 +93,44 @@ runs:
       if: inputs.platform == 'windows'
       uses: ilammy/msvc-dev-cmd@v1
 
+    - name: Install LLVM 22
+      if: inputs.platform == 'windows'
+      shell: powershell
+      run: |
+        choco upgrade llvm --version=22.1.8 -y
+
+        $llvmBin = "C:\Program Files\LLVM\bin"
+        $clang = Join-Path $llvmBin "clang.exe"
+        $clangCl = Join-Path $llvmBin "clang-cl.exe"
+        $libclang = Join-Path $llvmBin "libclang.dll"
+
+        if (!(Test-Path $clang)) {
+          throw "Clang not found at $clang"
+        }
+
+        if (!(Test-Path $libclang)) {
+          throw "libclang.dll not found at $libclang"
+        }
+
+        # Put LLVM 22 first in PATH for subsequent steps
+        $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+        # Tell opencv-binding-generator which libclang to use
+        "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+        Write-Host "==== Clang version ===="
+        & $clang --version
+
+        Write-Host "==== Clang++ version ===="
+        & (Join-Path $llvmBin "clang++.exe") --version
+
+        Write-Host "==== Clang-cl version ===="
+        & clangCl --version
+
     - name: Install OpenCV
       if: inputs.platform == 'windows'
       shell: powershell
       run: |
-        choco install -y llvm
         choco install -y opencv --version ${{ inputs.version }}
 
         $lib = Get-ChildItem C:\tools -Recurse -Filter opencv_world*.lib |
