@@ -125,7 +125,7 @@ runs:
         & (Join-Path $llvmBin "clang++.exe") --version
 
         Write-Host "==== Clang-cl version ===="
-        & clangCl --version
+        & $clangCl --version
 
     - name: Install OpenCV
       if: inputs.platform == 'windows'
